@@ -50,6 +50,11 @@ const orcaAuthority = "8rHQUMS8qg4qrQriPpTbrZqk2yjLrUHSLpA6MzgMSiM";
 // Meteora's devnet upgrade authority, for the same reason
 const dlmmAuthority = "DHLXnJdACTY83yKwnUkeoDjqi4QBbsYGa1v8tJL76ViX";
 
+// The validator starts a new log file on every start and never removes one, so a crash loop under launchd or a
+// long run fills the disk: keep only the newest, which the next start's log then replaces
+const logs = fs.existsSync(ledger) ? fs.readdirSync(ledger).filter((f) => /^validator-\d+\.log$/.test(f)).sort() : [];
+for (const f of logs.slice(0, -1)) fs.rmSync(path.join(ledger, f));
+
 const validator = spawn(
   "solana-test-validator",
   [
@@ -69,7 +74,8 @@ const validator = spawn(
     ...["--account", "-", path.join(dlmm, "preset_bin_step_100.json")],
     ...["--upgradeable-program", PROGRAM_ID.toBase58(), path.join(root, "target/deploy/pluribus.so"), me.toBase58()],
   ],
-  { env, stdio: "inherit" },
+  // At its default info level the log grows by gigabytes a day, so only warnings and errors unless RUST_LOG asks
+  { env: { ...env, RUST_LOG: process.env.RUST_LOG ?? "warn" }, stdio: "inherit" },
 );
 validator.on("exit", (code) => {
   console.error(`Validator exited with code ${code}`);
